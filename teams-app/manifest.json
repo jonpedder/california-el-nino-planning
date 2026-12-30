@@ -1,0 +1,50 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.25",
+  "version": "1.0.0",
+  "id": "5a5c4753-2a8e-4755-89f5-c1fc491d6531",
+  "developer": {
+    "name": "Jon Pedder",
+    "websiteUrl": "https://developers.arcgis.com/",
+    "privacyUrl": "https://jonpedder.github.io/california-el-nino-planning/teams-privacy.html",
+    "termsOfUseUrl": "https://jonpedder.github.io/california-el-nino-planning/teams-terms.html"
+  },
+  "name": {
+    "short": "El Niño Planning",
+    "full": "California El Niño Planning"
+  },
+  "description": {
+    "short": "El Niño Planning for Microsoft Teams.",
+    "full": "California El Niño Planning in Microsoft Teams for county El Niño threat planning. Signs in with ArcGIS once and keeps the session for up to 12 hours."
+  },
+  "icons": {
+    "outline": "outline.png",
+    "color": "color.png"
+  },
+  "accentColor": "#003B5C",
+  "staticTabs": [
+    {
+      "entityId": "california-el-nino-planning",
+      "name": "El Niño Planning",
+      "contentUrl": "https://jonpedder.github.io/california-el-nino-planning/teams-host.html",
+      "websiteUrl": "https://jonpedder.github.io/california-el-nino-planning/index.html",
+      "scopes": [
+        "personal"
+      ]
+    }
+  ],
+  "configurableTabs": [
+    {
+      "configurationUrl": "https://jonpedder.github.io/california-el-nino-planning/teams-config.html",
+      "canUpdateConfiguration": false,
+      "scopes": [
+        "team"
+      ]
+    }
+  ],
+  "validDomains": [
+    "jonpedder.github.io",
+    "publicsafety.maps.arcgis.com"
+  ],
+  "supportsChannelFeatures": "tier1"
+}

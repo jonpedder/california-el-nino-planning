@@ -1,6 +1,18 @@
-import { APP_CONFIG } from "./config.js?v=analysis-summary-map1";
-import { loadPreferences, applyPreferences } from "./preferences.js?v=video-header1";
+import { APP_CONFIG } from "./config.js?v=teams1";
+import { loadPreferences, applyPreferences } from "./preferences.js?v=teams1";
 applyPreferences(loadPreferences());
+
+if (window.TeamsGate?.hosted) {
+  const [OAuthInfo, esriId] = await $arcgis.import(["@arcgis/core/identity/OAuthInfo.js", "@arcgis/core/identity/IdentityManager.js"]);
+  esriId.registerOAuthInfos([new OAuthInfo({ appId: APP_CONFIG.oauthClientId, portalUrl: APP_CONFIG.portalUrl, popup: false, authNamespace: "california-el-nino-planning" })]);
+  const checkSession = () => esriId.checkSignInStatus(`${APP_CONFIG.portalUrl}/sharing`);
+  try {
+    await checkSession();
+    window.TeamsGate.signedIn();
+  } catch {
+    window.TeamsGate.signedOut("", () => esriId.getCredential(`${APP_CONFIG.portalUrl}/sharing`));
+  }
+}
 
 const [FeatureLayer, Polygon] = await $arcgis.import([
   "@arcgis/core/layers/FeatureLayer.js",

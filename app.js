@@ -1,11 +1,11 @@
-import { APP_CONFIG as DEPLOYMENT_CONFIG } from "./config.js?v=workflow-audit1";
-import { loadPreferences, runtimeConfig, applyPreferences } from "./preferences.js?v=video-header1";
+import { APP_CONFIG as DEPLOYMENT_CONFIG } from "./config.js?v=teams1";
+import { loadPreferences, runtimeConfig, applyPreferences } from "./preferences.js?v=teams1";
 
 const APP_PREFERENCES = loadPreferences();
 const APP_CONFIG = runtimeConfig(DEPLOYMENT_CONFIG, APP_PREFERENCES);
 applyPreferences(APP_PREFERENCES);
 
-const [OAuthInfo, esriId, Portal, esriConfig, esriRequest, FeatureLayer, GroupLayer, geometryEngine, Graphic, GraphicsLayer, SketchViewModel, projectOperator, SpatialReference] = await $arcgis.import([
+const [OAuthInfo, esriId, Portal, esriConfig, esriRequest, FeatureLayer, GroupLayer, intersectionOperator, unionOperator, geodeticAreaOperator, Graphic, GraphicsLayer, SketchViewModel, projectOperator, SpatialReference] = await $arcgis.import([
   "@arcgis/core/identity/OAuthInfo.js",
   "@arcgis/core/identity/IdentityManager.js",
   "@arcgis/core/portal/Portal.js",
@@ -13,13 +13,26 @@ const [OAuthInfo, esriId, Portal, esriConfig, esriRequest, FeatureLayer, GroupLa
   "@arcgis/core/request.js",
   "@arcgis/core/layers/FeatureLayer.js",
   "@arcgis/core/layers/GroupLayer.js",
-  "@arcgis/core/geometry/geometryEngine.js",
+  "@arcgis/core/geometry/operators/intersectionOperator.js",
+  "@arcgis/core/geometry/operators/unionOperator.js",
+  "@arcgis/core/geometry/operators/geodeticAreaOperator.js",
   "@arcgis/core/Graphic.js",
   "@arcgis/core/layers/GraphicsLayer.js",
   "@arcgis/core/widgets/Sketch/SketchViewModel.js",
   "@arcgis/core/geometry/operators/projectOperator.js",
   "@arcgis/core/geometry/SpatialReference.js"
 ]);
+
+// Geometry operators replace the deprecated geometryEngine module; geodetic area needs its engine loaded first.
+const geodeticAreaReady = geodeticAreaOperator.load();
+const geometryEngine = {
+  intersect: (geometry, other) => intersectionOperator.execute(geometry, other),
+  union: (geometries) => unionOperator.executeMany(geometries),
+  geodesicArea: (geometry, unit) => {
+    if (!geodeticAreaOperator.isLoaded()) throw new Error("Geodetic area calculation is still loading.");
+    return geodeticAreaOperator.execute(geometry, { unit });
+  }
+};
 
 const elements = {
   authButton: document.querySelector("#auth-button"),
@@ -188,7 +201,8 @@ esriConfig.portalUrl = APP_CONFIG.portalUrl;
 const oauthInfo = new OAuthInfo({
   appId: APP_CONFIG.oauthClientId,
   portalUrl: APP_CONFIG.portalUrl,
-  popup: false
+  popup: false,
+  authNamespace: "california-el-nino-planning"
 });
 esriId.registerOAuthInfos([oauthInfo]);
 
@@ -248,8 +262,10 @@ async function initializeAuthentication() {
     elements.authStatus.textContent = `Signed in as ${portal.user?.fullName || portal.user?.username || "portal user"}`;
     elements.sessionDot?.classList.add("connected");
     elements.authButton.textContent = "Sign out";
+    window.TeamsGate?.signedIn();
   } catch {
     state.signedIn = false;
+    window.TeamsGate?.signedOut("", window.TeamsGate?.hosted ? retryHostedSignIn : null);
     elements.authStatus.textContent = "Signed out — public planning layers available";
     elements.sessionDot?.classList.remove("connected");
     elements.authButton.textContent = "Sign in";
@@ -258,11 +274,21 @@ async function initializeAuthentication() {
   }
 }
 
+// In Teams the host owns sign-in, so asking for the credential again retrieves it from the host.
+async function retryHostedSignIn() {
+  await esriId.getCredential(`${APP_CONFIG.portalUrl}/sharing`);
+  window.location.reload();
+}
+
 async function handleAuthentication() {
   elements.authButton.loading = true;
   elements.authButton.disabled = true;
   try {
     if (state.signedIn) {
+      if (window.TeamsGate?.hosted) {
+        window.TeamsGate.requestSignOut();
+        return;
+      }
       esriId.destroyCredentials();
       state.signedIn = false;
       elements.authStatus.textContent = "Signed out — public planning layers available";
@@ -308,7 +334,6 @@ async function initializeMap() {
     customElements.whenDefined("arcgis-scene")
   ]);
   elements.map.itemId = APP_CONFIG.webMapId;
-  elements.scene.itemId = APP_CONFIG.webSceneId;
 
   try {
     await waitForComponentView(elements.map);
@@ -322,25 +347,6 @@ async function initializeMap() {
     elements.mapState.classList.add("error");
     setDataStatus("Map unavailable", "error");
     return;
-  }
-
-  try {
-    await waitForComponentView(elements.scene);
-    state.sceneReady = true;
-    elements.scene.view.qualityProfile = "medium";
-    elements.scene.view.environment = {
-      lighting: { type: "virtual", directShadowsEnabled: true },
-      atmosphereEnabled: true,
-      starsEnabled: false
-    };
-  } catch (sceneError) {
-    state.sceneReady = false;
-    state.sceneLastError = { name: sceneError?.name, message: sceneError?.message, stack: sceneError?.stack };
-    console.warn("3D scene initialization unavailable; continuing with the 2D planning map.", sceneError);
-    elements.view3dButtons.forEach((button) => {
-      button.disabled = false;
-      button.title = "3D is still loading — select to retry";
-    });
   }
 
   try {
@@ -360,10 +366,13 @@ async function initializeMap() {
   }
 
   configureMeasurementTools();
-  configureTimeSliders();
+  configureTimeSliders(elements.map);
   captureStartupMapState();
   elements.mapState.hidden = true;
   elements.mapState.classList.remove("error");
+
+  // The hidden 3D scene loads after the 2D map so it does not compete with the first view.
+  recoverSceneFor3D({ background: true });
 }
 
 function captureStartupMapState() {
@@ -383,38 +392,39 @@ function captureStartupMapState() {
 
 function configureMeasurementTools() {
   elements.measurementPanels.forEach((panel) => {
-    const measurement = panel.querySelector("arcgis-measurement");
+    const tools = Object.fromEntries([...panel.querySelectorAll("[data-measure]")].map((tool) => [tool.dataset.measure, tool]));
     const helper = panel.querySelector(".measurement-helper");
-    const isScene = Boolean(panel.closest("arcgis-scene"));
-    const activate = (tool) => {
-      const activeTool = tool === "distance" && isScene ? "direct-line" : tool;
-      measurement.activeTool = activeTool;
-      if (helper) helper.hidden = true;
+    let activeTool = null;
+    const setActiveTool = (tool) => {
+      const next = tools[tool] ? tool : null;
+      if (activeTool && activeTool !== next) tools[activeTool].clear?.();
+      activeTool = next;
+      Object.entries(tools).forEach(([name, component]) => { component.hidden = name !== activeTool; });
+      if (helper) helper.hidden = Boolean(activeTool);
       panel.querySelectorAll("[data-measure-tool]").forEach((button) => {
-        button.setAttribute("aria-pressed", String(button.dataset.measureTool === tool));
+        button.setAttribute("aria-pressed", String(button.dataset.measureTool === activeTool));
       });
-      measurement.startMeasurement?.();
+      if (activeTool) tools[activeTool].start?.();
     };
     panel.querySelectorAll("[data-measure-tool]").forEach((button) => {
       button.addEventListener("click", () => {
         const tool = button.dataset.measureTool;
         if (tool === "clear") {
-          measurement.clear?.();
-          measurement.activeTool = null;
-          if (helper) helper.hidden = false;
-          panel.querySelectorAll("[data-measure-tool]").forEach((candidate) => candidate.setAttribute("aria-pressed", "false"));
+          if (activeTool) tools[activeTool].clear?.();
+          setActiveTool(null);
           return;
         }
-        activate(tool);
+        setActiveTool(tool);
       });
     });
-    measurement.activeTool = null;
+    setActiveTool(null);
   });
 }
 
-function configureTimeSliders() {
+function configureTimeSliders(onlyHost = null) {
   elements.timeSliders.forEach((slider) => {
     const host = slider.closest("arcgis-map, arcgis-scene");
+    if (onlyHost && host !== onlyHost) return;
     const timedLayers = host?.map?.allLayers?.toArray?.().filter((layer) => layer.timeInfo?.fullTimeExtent) || [];
     const starts = timedLayers.map((layer) => layer.timeInfo.fullTimeExtent.start?.getTime()).filter(Number.isFinite);
     const ends = timedLayers.map((layer) => layer.timeInfo.fullTimeExtent.end?.getTime()).filter(Number.isFinite);
@@ -589,17 +599,18 @@ function configureMapOverlays() {
   if (state.sceneReady && elements.scene.view) elements.scene.view.on("click", collapseMapOverlays);
 }
 
-async function recoverSceneFor3D() {
+async function recoverSceneFor3D({ background = false } = {}) {
   if (state.sceneReady) return true;
   if (state.sceneRecoveryPromise) return state.sceneRecoveryPromise;
 
   state.sceneRecoveryPromise = (async () => {
     elements.view3dButtons.forEach((button) => {
-      button.disabled = true;
+      button.disabled = !background;
       button.title = "Loading 3D scene…";
     });
-    announce("Loading the 3D scene. Please wait.");
+    if (!background) announce("Loading the 3D scene. Please wait.");
     try {
+      if (!elements.scene.itemId) elements.scene.itemId = APP_CONFIG.webSceneId;
       await waitForComponentView(elements.scene, 3);
       elements.scene.view.qualityProfile = "medium";
       elements.scene.view.environment = {
@@ -618,6 +629,7 @@ async function recoverSceneFor3D() {
         "Web Scene"
       );
       await ensureDerivedReadinessLayers();
+      configureTimeSliders(elements.scene);
       captureStartupMapState();
       window.__esriSceneView = elements.scene.view;
       window.__esriScene = elements.scene.view.map;
@@ -631,8 +643,9 @@ async function recoverSceneFor3D() {
       return true;
     } catch (error) {
       state.sceneReady = false;
-      console.error("3D scene recovery failed.", error);
-      announce("The 3D scene could not be loaded. The 2D map remains available.");
+      state.sceneLastError = { name: error?.name, message: error?.message, stack: error?.stack };
+      console[background ? "warn" : "error"]("3D scene recovery failed.", error);
+      if (!background) announce("The 3D scene could not be loaded. The 2D map remains available.");
       return false;
     } finally {
       elements.view3dButtons.forEach((button) => {
@@ -1520,6 +1533,7 @@ async function estimatePopulationForGeometry(geometry, { maxBoundaryTracts = 300
   if ((boundaryIds || []).length > maxBoundaryTracts) {
     return { population: Math.max(0, Math.round(weightedPopulation)), tractCount, weighted: false, boundaryTractCount: boundaryIds.length };
   }
+  await geodeticAreaReady;
   for (let index = 0; index < (boundaryIds || []).length; index += 500) {
     const result = await layer.queryFeatures({ objectIds: boundaryIds.slice(index, index + 500), outFields: [populationField], returnGeometry: true });
     for (const tract of result.features) {
@@ -2929,6 +2943,7 @@ async function buildPolygonReport(geometry, label) {
 
   let areaSquareMiles = null;
   try {
+    await geodeticAreaReady;
     areaSquareMiles = Math.abs(geometryEngine.geodesicArea(geometry, "square-miles"));
   } catch (error) {
     console.warn("Polygon area measurement unavailable.", error);

@@ -39,7 +39,7 @@ if (reportMenu && openReportButton) {
       }
     }
 
-    window.location.assign(destination.href);
+    window.location.assign(window.TeamsGate?.withAuthParams(destination.href) ?? destination.href);
   };
 
   reportMenu.addEventListener("change", updateReportButton);

@@ -221,6 +221,7 @@ h3 { margin: 1rem 0 0.55rem; color: var(--muted); font-size: 0.75rem; letter-spa
 .measurement-actions button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .measurement-helper { margin: 0; padding: 0.85rem; color: var(--muted); font-size: 0.72rem; line-height: 1.45; }
 .map-measurement { display: block; min-height: 210px; }
+.map-measurement[hidden] { display: none; }
 
 #detail-content { padding: 0 1rem; }
 .detail-tabs { position: sticky; z-index: 4; top: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 -1rem 0.75rem; border-bottom: 1px solid var(--border); background: var(--panel); }

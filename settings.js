@@ -1,5 +1,7 @@
-import { APP_CONFIG } from "./config.js?v=settings1";
-import { DEFAULT_PREFERENCES, loadPreferences, savePreferences, clearPreferences, applyPreferences } from "./preferences.js?v=video-header1";
+import { APP_CONFIG } from "./config.js?v=teams1";
+import { DEFAULT_PREFERENCES, loadPreferences, savePreferences, clearPreferences, applyPreferences } from "./preferences.js?v=teams1";
+
+window.TeamsGate?.signedIn();
 
 const $ = (id) => document.getElementById(id);
 const preferences = loadPreferences();
