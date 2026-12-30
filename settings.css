@@ -96,14 +96,22 @@
   .settings-grid, .color-grid { grid-template-columns: 1fr; }
   .help-layout { grid-template-columns: 1fr; }
   .help-index { position: static; }
-  .settings-tabs { grid-template-columns: repeat(4, minmax(150px, 1fr)); overflow-x: auto; }
-  .settings-tab { white-space: nowrap; }
+  .settings-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+  .settings-tab { min-width: 0; white-space: normal; line-height: 1.25; overflow-wrap: anywhere; }
+  .settings-tab:nth-child(2) { border-right: 0; }
+  .settings-tab:nth-child(-n + 2) { border-bottom-color: var(--border); }
+  .settings-tab.active { border-bottom-color: var(--gold); }
   .video-help-card { grid-template-columns: 1fr; }
   .settings-actions { position: static; align-items: stretch; flex-direction: column; }
   .settings-action-buttons { display: grid; grid-template-columns: 1fr; }
   .settings-action-buttons .settings-button { width: 100%; }
   .review-status { min-width: 0; }
   .help-toolbar { align-items: stretch; flex-direction: column; }
+}
+@media (max-width: 520px) {
+  .settings-tabs { grid-template-columns: 1fr; }
+  .settings-tab { border-right: 0; border-bottom: 1px solid var(--border); }
+  .settings-tab.active { border-bottom: 3px solid var(--gold); }
 }
 @media print {
   .app-header, .settings-titlebar, .settings-tabs, .settings-actions, .help-index, .help-toolbar, .help-card-actions, .toast-region { display: none !important; }

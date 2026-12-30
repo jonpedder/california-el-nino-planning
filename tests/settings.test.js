@@ -71,6 +71,9 @@ test("Help exposes the same tour, topic printing, troubleshooting, and quick ref
 test("desktop and mobile layouts preserve visible actions and focus", () => {
   assert.match(css, /\.settings-actions \{ position: sticky/);
   assert.match(css, /@media \(max-width: 800px\)/);
+  assert.match(css, /\.settings-tabs \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); overflow: visible; \}/);
+  assert.match(css, /@media \(max-width: 520px\)/);
+  assert.match(css, /\.settings-tab \{ min-width: 0; white-space: normal;/);
   assert.match(css, /\.settings-action-buttons \{ display: grid; grid-template-columns: 1fr; \}/);
   assert.match(css, /\.settings-tab:focus-visible/);
   assert.match(css, /outline: 3px solid var\(--focus\)/);
@@ -82,6 +85,6 @@ test("participating pages use the updated tour cache key", () => {
     assert.match(pageHtml, /guided-tour\.css\?v=tour-help1/);
     assert.match(pageHtml, /guided-tour\.js\?v=tour-help1/);
   }
-  assert.match(html, /settings\.css\?v=settings-review1/);
+  assert.match(html, /settings\.css\?v=settings-review2/);
   assert.match(html, /settings\.js\?v=settings-review1/);
 });
