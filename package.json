@@ -1,0 +1,10 @@
+{
+  "name": "california-el-nino-planning-static-validation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/guided-tour.test.js",
+    "validate": "node scripts/validate-static.js",
+    "smoke": "node scripts/smoke-serve.js"
+  }
+}
