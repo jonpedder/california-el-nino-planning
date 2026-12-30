@@ -4,8 +4,16 @@ import { DEFAULT_PREFERENCES, loadPreferences, savePreferences, clearPreferences
 window.TeamsGate?.signedIn();
 
 const $ = (id) => document.getElementById(id);
-const preferences = loadPreferences();
-let uploadedLogoData = preferences.branding.logoData || "";
+const EDITABLE_IDS = [
+  "appTitle", "appSubtitle", "logoUrl", "logoUpload", "navy", "background", "panel", "panelAlt",
+  "accent", "textColor", "muted", "border", "initialView", "showActiveShelters", "showFireHistory",
+  "showFloodStageGauges", "openLegend", "portalUrl", "oauthClientId", "oauthRedirectUri", "webMapId", "webSceneId"
+];
+const savedPreferences = loadPreferences();
+let uploadedLogoData = savedPreferences.branding.logoData || "";
+let suppressDraft = false;
+let reviewApplied = false;
+let printCleanup = null;
 
 function logoSource() {
   return uploadedLogoData || $("logoUrl")?.value.trim() || "";
@@ -41,6 +49,23 @@ function toast(message, kind = "success") {
   setTimeout(() => node.remove(), 4500);
 }
 
+function setStatus(kind) {
+  const status = $("reviewStatus");
+  const messages = {
+    saved: ["Saved", "Fields match the settings stored in this browser."],
+    draft: ["Unsaved draft", "Changes are not applied or stored. Apply them temporarily for review before saving."],
+    review: ["Review applied", "This preview is temporary and is not stored. Save explicitly to keep it after reload."]
+  };
+  const [heading, copy] = messages[kind];
+  status.className = `review-status ${kind}`;
+  status.replaceChildren();
+  const strong = document.createElement("strong");
+  const span = document.createElement("span");
+  strong.textContent = heading;
+  span.textContent = copy;
+  status.append(strong, span);
+}
+
 function setTab(name, focus = false) {
   for (const key of ["preferences", "configuration", "help", "video"]) {
     const active = key === name;
@@ -51,16 +76,16 @@ function setTab(name, focus = false) {
     tab.tabIndex = active ? 0 : -1;
     if (active && focus) tab.focus();
   }
-  const informational = name === "help" || name === "video";
-  $("save").hidden = informational;
-  $("reset").hidden = informational;
+  $("settingsActions").hidden = name === "help" || name === "video";
 }
 
-function populate() {
+function populate(preferences = savedPreferences) {
+  suppressDraft = true;
   applyPreferences(preferences);
   $("appTitle").value = preferences.branding.title;
   $("appSubtitle").value = preferences.branding.subtitle;
   $("logoUrl").value = preferences.branding.logoUrl || "";
+  $("logoUpload").value = "";
   uploadedLogoData = preferences.branding.logoData || "";
   updateLogoPreview();
   for (const [id, key] of [
@@ -80,6 +105,7 @@ function populate() {
   $("webMapId").value = connection.webMapId || APP_CONFIG.webMapId;
   $("webSceneId").value = connection.webSceneId || APP_CONFIG.webSceneId;
   renderDiagnostics();
+  suppressDraft = false;
 }
 
 function values() {
@@ -117,7 +143,7 @@ function values() {
   };
 }
 
-function validate(value) {
+export function validateSettings(value) {
   if (value.branding.logoUrl && !/^https:\/\//i.test(value.branding.logoUrl)) throw new Error("Custom logo URL must use HTTPS.");
   if (value.branding.logoData && !/^data:image\//i.test(value.branding.logoData)) throw new Error("Uploaded logo data is not a supported image.");
   for (const [label, url] of [["Portal URL", value.connection.portalUrl], ["OAuth redirect URI", value.connection.oauthRedirectUri]]) {
@@ -127,6 +153,7 @@ function validate(value) {
   for (const [label, id] of [["Web Map", value.connection.webMapId], ["Web Scene", value.connection.webSceneId]]) {
     if (!/^[a-f0-9]{32}$/i.test(id)) throw new Error(`${label} item ID must contain 32 hexadecimal characters.`);
   }
+  return value;
 }
 
 function renderDiagnostics() {
@@ -152,6 +179,15 @@ function renderDiagnostics() {
   }
 }
 
+function markDraft() {
+  if (suppressDraft) return;
+  if (reviewApplied) {
+    applyPreferences(savedPreferences);
+    reviewApplied = false;
+  }
+  setStatus("draft");
+}
+
 for (const key of ["preferences", "configuration", "help", "video"]) {
   $(`${key}Tab`).addEventListener("click", () => setTab(key));
 }
@@ -170,17 +206,20 @@ document.querySelectorAll(".help-index a").forEach((link) => link.addEventListen
   if (card?.tagName === "DETAILS") card.open = true;
 }));
 
-for (const id of ["appTitle", "appSubtitle", "navy", "background", "panel", "panelAlt", "accent", "textColor", "muted", "border"]) {
-  $(id).addEventListener("input", () => applyPreferences(values()));
+for (const id of EDITABLE_IDS) {
+  const control = $(id);
+  if (!control || id === "logoUpload") continue;
+  control.addEventListener(control.matches("select,input[type='checkbox']") ? "change" : "input", () => {
+    if (["portalUrl", "oauthClientId", "oauthRedirectUri", "webMapId", "webSceneId"].includes(id)) renderDiagnostics();
+    if (id === "logoUrl") updateLogoPreview();
+    markDraft();
+  });
 }
-$("logoUrl").addEventListener("input", () => {
-  updateLogoPreview();
-  applyPreferences(values());
-});
+
 $("logoUpload").addEventListener("change", () => {
   const file = $("logoUpload").files?.[0];
   if (!file) return;
-  if (!file.type.startsWith("image/")) {
+  if (!["image/png", "image/jpeg", "image/webp", "image/svg+xml"].includes(file.type)) {
     toast("Choose a PNG, JPEG, WebP, or SVG image.", "error");
     $("logoUpload").value = "";
     return;
@@ -194,26 +233,45 @@ $("logoUpload").addEventListener("change", () => {
   reader.addEventListener("load", () => {
     uploadedLogoData = String(reader.result || "");
     updateLogoPreview();
-    applyPreferences(values());
-    toast("Logo loaded. Choose Save & reload to keep it.");
+    markDraft();
+    toast("Logo added to the draft. Apply for review before saving.");
   });
   reader.addEventListener("error", () => toast("The logo file could not be read.", "error"));
   reader.readAsDataURL(file);
 });
+
 $("removeLogo").addEventListener("click", () => {
   uploadedLogoData = "";
   $("logoUrl").value = "";
   $("logoUpload").value = "";
   updateLogoPreview();
-  applyPreferences(values());
+  markDraft();
 });
-for (const id of ["portalUrl", "oauthClientId", "oauthRedirectUri", "webMapId", "webSceneId"]) $(id).addEventListener("input", renderDiagnostics);
+
+$("applyReview").addEventListener("click", () => {
+  try {
+    const draft = validateSettings(values());
+    applyPreferences(draft);
+    reviewApplied = true;
+    setStatus("review");
+    toast("Temporary review applied. Nothing has been saved.");
+  } catch (error) {
+    toast(error.message || "The draft could not be reviewed.", "error");
+  }
+});
+
+$("discardReview").addEventListener("click", () => {
+  reviewApplied = false;
+  populate(savedPreferences);
+  setStatus("saved");
+  toast("Draft and temporary review discarded. Saved settings restored.");
+});
 
 $("save").addEventListener("click", () => {
   try {
-    const next = values();
-    validate(next);
+    const next = validateSettings(values());
     savePreferences(next);
+    setStatus("saved");
     toast("Settings saved. Reloading…");
     setTimeout(() => window.location.reload(), 650);
   } catch (error) {
@@ -222,14 +280,53 @@ $("save").addEventListener("click", () => {
 });
 
 $("reset").addEventListener("click", () => {
+  const confirmed = window.confirm("Reset to base defaults? This removes all browser-local settings and any temporary review, then reloads the page. ArcGIS items and repository defaults are not changed.");
+  if (!confirmed) {
+    toast("Reset canceled. No settings changed.");
+    return;
+  }
+  applyPreferences(DEFAULT_PREFERENCES);
   clearPreferences();
-  toast("Browser-local settings removed. Reloading…");
+  toast("Browser-local settings removed. Reloading base defaults…");
   setTimeout(() => window.location.reload(), 500);
 });
 
-$("printHelp").addEventListener("click", () => {
-  document.querySelectorAll(".help-card").forEach((card) => { card.open = true; });
+function printHelp(target = null) {
+  printCleanup?.();
+  const cards = [...document.querySelectorAll(".help-card")];
+  const openState = cards.map((card) => [card, card.open]);
+  const cleanup = () => {
+    if (printCleanup !== cleanup) return;
+    for (const [card, open] of openState) card.open = open;
+    target?.classList.remove("print-target");
+    document.body.classList.remove("print-help-active", "print-help-topic");
+    printCleanup = null;
+  };
+  printCleanup = cleanup;
+  document.body.classList.add("print-help-active");
+  if (target) document.body.classList.add("print-help-topic");
+  for (const card of cards) card.open = !target || card === target;
+  target?.classList.add("print-target");
+  window.addEventListener("afterprint", cleanup, { once: true });
   window.print();
-});
+  setTimeout(cleanup, 2000);
+}
+
+for (const card of document.querySelectorAll(".help-card")) {
+  const actions = document.createElement("div");
+  actions.className = "help-card-actions";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "settings-button compact";
+  button.dataset.printHelpTopic = card.id;
+  button.textContent = "Print this topic";
+  button.setAttribute("aria-label", `Print ${card.querySelector("summary")?.textContent || "this help topic"}`);
+  button.addEventListener("click", () => printHelp(card));
+  actions.append(button);
+  card.insertBefore(actions, card.children[1] || null);
+}
+
+$("printHelp").addEventListener("click", () => printHelp());
 
 populate();
+setStatus("saved");

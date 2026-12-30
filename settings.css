@@ -73,6 +73,24 @@
 .toast-region { position: fixed; z-index: 1000; right: 1rem; bottom: 1rem; display: grid; gap: 0.5rem; }
 .toast { max-width: 360px; padding: 0.75rem 0.9rem; border: 1px solid var(--low); background: var(--panel2); color: var(--text); box-shadow: 0 4px 16px rgb(0 0 0 / 35%); font-size: 0.74rem; }
 .toast.error { border-color: var(--critical); }
+.section-intro { margin-top: 0.75rem; color: var(--muted); font-size: 0.7rem; line-height: 1.5; }
+.section-intro strong { color: var(--text); }
+.settings-actions { position: sticky; z-index: 20; bottom: 0; align-items: center; justify-content: space-between; padding: 0.75rem; border: 1px solid var(--border); background: rgb(7 24 36 / 96%); box-shadow: 0 -6px 18px rgb(0 0 0 / 24%); }
+.settings-actions[hidden] { display: none !important; }
+.settings-action-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.55rem; }
+.review-status { display: grid; gap: 0.15rem; min-width: min(360px, 100%); padding-left: 0.7rem; border-left: 3px solid var(--low); }
+.review-status strong { color: var(--text); font-size: 0.76rem; }
+.review-status span { color: var(--muted); font-size: 0.66rem; line-height: 1.4; }
+.review-status.draft { border-left-color: var(--medium); }
+.review-status.review { border-left-color: var(--focus); }
+.settings-button.danger { border-color: var(--critical); color: #ff9cac; }
+.settings-button.danger:hover { background: rgb(217 54 79 / 14%); }
+.settings-tab:focus-visible, .settings-button:focus-visible, .help-index a:focus-visible, .settings-card summary:focus-visible, .help-card summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.help-card-actions { display: flex; justify-content: flex-end; margin-top: 0.6rem; }
+.help-tour-card > .settings-button { margin-bottom: 0.45rem; }
+.checklist { list-style: none; padding-left: 0.9rem; }
+.checklist li { position: relative; padding-left: 1.3rem; }
+.checklist li::before { content: "✓"; position: absolute; left: 0; color: var(--low); font-weight: 800; }
 @media (max-width: 800px) {
   .settings-page { width: min(100% - 1rem, 1180px); }
   .settings-grid, .color-grid { grid-template-columns: 1fr; }
@@ -81,15 +99,22 @@
   .settings-tabs { grid-template-columns: repeat(4, minmax(150px, 1fr)); overflow-x: auto; }
   .settings-tab { white-space: nowrap; }
   .video-help-card { grid-template-columns: 1fr; }
+  .settings-actions { position: static; align-items: stretch; flex-direction: column; }
+  .settings-action-buttons { display: grid; grid-template-columns: 1fr; }
+  .settings-action-buttons .settings-button { width: 100%; }
+  .review-status { min-width: 0; }
+  .help-toolbar { align-items: stretch; flex-direction: column; }
 }
 @media print {
-  .app-header, .settings-titlebar, .settings-tabs, .settings-actions, .help-index, .help-toolbar, .toast-region { display: none !important; }
+  .app-header, .settings-titlebar, .settings-tabs, .settings-actions, .help-index, .help-toolbar, .help-card-actions, .toast-region { display: none !important; }
   body { background: #fff; color: #111; }
   .settings-page { width: 100%; margin: 0; }
   .settings-surface { border: 0; background: #fff; }
   #preferencesPanel, #configurationPanel { display: none !important; }
   #helpPanel { display: block !important; }
   .help-layout { display: block; }
-  .help-card { break-inside: avoid; border-color: #aaa; background: #fff; }
+  .help-card { break-inside: auto; page-break-inside: auto; border-color: #aaa; background: #fff; }
+  body.print-help-topic .help-card:not(.print-target) { display: none !important; }
+  .help-snapshot { break-inside: avoid; }
   .help-card > summary, .help-card p, .help-card li, .help-card h4 { color: #111; }
 }

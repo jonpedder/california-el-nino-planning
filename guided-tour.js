@@ -9,7 +9,7 @@ const text = (value) => String(value || "").trim();
 const escapeCss = (value) => globalThis.CSS?.escape ? CSS.escape(value) : String(value).replace(/[^a-z0-9_-]/gi, "\\$&");
 
 export const TOUR_STEPS = Object.freeze([
-  { page: "settings.html", chapter: "Welcome", video: "00:00", target: ["#start-video-tour", "#videoPanel"], action: "showVideo", title: "Follow the planning workflow", text: "This guided tour follows the recorded demonstration while keeping every operational, write, report, and credit-consuming action manual.", narration: "Welcome. We'll follow the El Niño planning demonstration without creating, editing, submitting, or generating anything." },
+  { page: "settings.html", chapter: "Welcome", video: "00:00", target: ["#help-start-video-tour", "#start-video-tour", "#videoPanel"], action: "showVideo", title: "Follow the planning workflow", text: "This guided tour follows the recorded demonstration while keeping every operational, write, report, and credit-consuming action manual.", narration: "Welcome. We'll follow the El Niño planning demonstration without creating, editing, submitting, or generating anything." },
   { page: "index.html", chapter: "Planning map", video: "00:00–00:40", target: [".workspace", "#map-region"], title: "Start with the operational picture", text: "The Planning Map keeps the county queue, 2D or 3D map, and capability detail together. The saved map extent opens with no county selected.", narration: "Start with the operational picture. The county queue, map, and capability detail stay together, and no county is selected for you." },
   { page: "index.html", chapter: "Planning map", video: "00:40–01:35", target: ["#county-list", ".threat-panel"], title: "Choose a county when you are ready", text: "The queue contains Marin, Santa Cruz, Los Angeles, and San Diego. The tour only points to the queue; it does not select a county or run its map updates.", narration: "Choose a county when you're ready. This tour points out the queue but won't select a county or run map updates." },
   { page: "index.html", chapter: "Planning map", video: "01:35–02:20", target: ["#planning-map", "#map-region"], title: "Inspect the mapped context", text: "Visible public layers provide weather, fire, hydrology, facilities, transportation, and risk context. A map click can consolidate visible records into one popup.", narration: "Use the map to inspect public planning context. A map click can combine visible records into one popup for review." },
@@ -151,12 +151,14 @@ function buildCard(narrator) {
 }
 
 function installTour() {
-  const launch = q("#start-video-tour");
+  const launchers = [...document.querySelectorAll("#start-video-tour, #help-start-video-tour")];
+  const defaultLaunch = q("#start-video-tour") || launchers[0] || null;
   let index = 0;
   let card = null;
   let highlighted = null;
   let renderToken = 0;
   let launcher = null;
+  let launcherId = "start-video-tour";
   const narrator = createNarrator({ onChange: () => card?.renderNarrator() });
 
   const clearHighlight = () => { highlighted?.classList.remove("guided-tour-target"); highlighted = null; };
@@ -168,11 +170,14 @@ function installTour() {
     card = null;
     clearTourState();
     history.replaceState(null, "", location.pathname + location.hash);
-    (launcher || launch)?.focus?.();
+    const restore = q(`#${escapeCss(launcherId)}`) || launcher || defaultLaunch;
+    const hiddenPanel = restore?.closest("[role='tabpanel'][hidden]");
+    if (hiddenPanel?.id) q(`#${escapeCss(hiddenPanel.id.replace(/Panel$/, "Tab"))}`)?.click();
+    restore?.focus?.();
   };
   const navigate = (nextIndex) => {
     narrator.cancel();
-    writeTourState({ active: true, index: nextIndex, launcherId: launcher?.id || "start-video-tour" });
+    writeTourState({ active: true, index: nextIndex, launcherId });
     location.assign(pageUrl(TOUR_STEPS[nextIndex].page, nextIndex));
   };
   const render = async () => {
@@ -193,7 +198,7 @@ function installTour() {
       q("#tour-narration-enabled").addEventListener("change", (event) => { narrator.update({ enabled: event.target.checked }); if (event.target.checked) narrator.speak(TOUR_STEPS[index].narration); });
       q("#tour-voice").addEventListener("change", (event) => narrator.update({ voiceName: event.target.value }));
     }
-    writeTourState({ active: true, index, launcherId: launcher?.id || "start-video-tour" });
+    writeTourState({ active: true, index, launcherId });
     q("#guided-tour-chapter").textContent = step.chapter;
     q("#guided-tour-title").textContent = step.title;
     q("#guided-tour-progress").textContent = `Step ${index + 1} of ${TOUR_STEPS.length} · Video reference ${step.video}`;
@@ -214,8 +219,14 @@ function installTour() {
     narrator.speak(step.narration);
     card.card.focus({ preventScroll: true });
   };
-  const start = () => { launcher = document.activeElement; index = 0; writeTourState({ active: true, index, launcherId: launcher?.id || "start-video-tour" }); void render(); };
-  launch?.addEventListener("click", start);
+  const start = (event) => {
+    launcher = event?.currentTarget || document.activeElement || defaultLaunch;
+    launcherId = launcher?.id || "start-video-tour";
+    index = 0;
+    writeTourState({ active: true, index, launcherId });
+    void render();
+  };
+  launchers.forEach((button) => button.addEventListener("click", start));
   addEventListener("keydown", (event) => { if (event.key === "Escape" && card) { event.preventDefault(); stop(); } });
   addEventListener("beforeunload", () => narrator.cancel());
   addEventListener("pagehide", () => narrator.cancel());
@@ -223,7 +234,8 @@ function installTour() {
   const params = new URLSearchParams(location.search);
   if (saved?.active && (params.get("tour") === "1" || Number.isInteger(saved.index))) {
     index = Math.max(0, Math.min(TOUR_STEPS.length - 1, Number(params.get("step") ?? saved.index) || 0));
-    launcher = q(`#${escapeCss(saved.launcherId || "start-video-tour")}`);
+    launcherId = saved.launcherId || "start-video-tour";
+    launcher = q(`#${escapeCss(launcherId)}`);
     void render();
   }
 }

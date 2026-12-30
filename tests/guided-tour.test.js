@@ -78,6 +78,10 @@ test("step changes, navigation, exit, and unload are wired to cancellation", () 
 test("launcher and shared page wiring are present", () => {
   const settings = read("settings.html");
   assert.match(settings, /id="start-video-tour"/);
+  assert.match(settings, /id="help-start-video-tour"/);
+  const tour = read("guided-tour.js");
+  assert.match(tour, /#start-video-tour, #help-start-video-tour/);
+  assert.match(tour, /hiddenPanel\.id\.replace\(\/Panel\$\/, "Tab"\)/);
   for (const file of ["index.html", "analysis.html", "settings.html"]) {
     const html = read(file);
     assert.match(html, /guided-tour\.css/);
